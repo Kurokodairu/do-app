@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Do?</string>
+    <string name="widget_list_name">Do? · To do</string>
+    <string name="widget_timeline_name">Do? · Timeline</string>
+    <string name="widget_count_name">Do? · Count</string>
+    <string name="widget_list_desc">Your list. Tick things off, or set them aside for today.</string>
+    <string name="widget_timeline_desc">Bigger things and how long is left.</string>
+    <string name="widget_count_desc">How much is on your list, in dot-matrix.</string>
+    <string name="shortcut_add_short">New to do</string>
+    <string name="shortcut_add_long">Add to your to-do list</string>
+    <string name="shortcut_big_short">New on Timeline</string>
+    <string name="shortcut_big_long">Add something bigger</string>
+    <string name="tile_label">Do? · Add</string>
+</resources>

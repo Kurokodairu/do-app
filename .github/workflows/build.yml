@@ -1,0 +1,59 @@
+name: Build
+
+# Runs the tests and builds the APK on every push and pull request.
+# Push a tag like v1.2 to also publish a GitHub release with the APK attached.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Repository secrets (Settings → Secrets and variables → Actions). Forks and pull requests
+      # from others don't get them and build with a throwaway debug key instead.
+      KEYSTORE_B64: ${{ secrets.DOQ_KEYSTORE_BASE64 }}
+      DOQ_KEY_PASSWORD: ${{ secrets.DOQ_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        if: env.KEYSTORE_B64 != ''
+        run: echo "$KEYSTORE_B64" | base64 -d > app/do-signing.keystore
+
+      - name: Test and build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: app/build/reports/tests/
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Do-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/debug/app-debug.apk

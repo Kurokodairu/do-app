@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_todo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="dev.jsvendsli.doq.ADD_SMALL"
+            android:targetPackage="dev.jsvendsli.doq"
+            android:targetClass="dev.jsvendsli.doq.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_timeline"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_timeline"
+        android:shortcutShortLabel="@string/shortcut_big_short"
+        android:shortcutLongLabel="@string/shortcut_big_long">
+        <intent
+            android:action="dev.jsvendsli.doq.ADD_BIG"
+            android:targetPackage="dev.jsvendsli.doq"
+            android:targetClass="dev.jsvendsli.doq.MainActivity" />
+    </shortcut>
+</shortcuts>
