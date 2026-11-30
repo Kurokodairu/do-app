@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -262,13 +263,22 @@ private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onSettings
     // Small stuff can be dragged into your own order (long-press, then drag). The list is
     // reordered locally while dragging and saved when you let go.
     var dragging by remember { mutableStateOf(false) }
-    var small by remember { mutableStateOf(state.small) }
-    LaunchedEffect(state.small) { if (!dragging) small = state.small }
+    var order by remember { mutableStateOf(state.small) }
+    LaunchedEffect(state.small) { if (!dragging) order = state.small }
+    // The local order only catches up after this frame, so filter it against the real list
+    // right away. Otherwise a ticked-off item is in both Small stuff and Done today for one
+    // frame, and LazyColumn crashes on the duplicate key.
+    val small = remember(order, state.small) {
+        val current = state.small.associateBy { it.id }
+        order.mapNotNull { current[it.id] }
+    }
+    val latestSmall by rememberUpdatedState(small)
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        val fromIdx = small.indexOfFirst { it.id == from.key }
-        val toIdx = small.indexOfFirst { it.id == to.key }
+        val list = latestSmall
+        val fromIdx = list.indexOfFirst { it.id == from.key }
+        val toIdx = list.indexOfFirst { it.id == to.key }
         if (fromIdx >= 0 && toIdx >= 0) {
-            small = small.toMutableList().apply { add(toIdx, removeAt(fromIdx)) }
+            order = list.toMutableList().apply { add(toIdx, removeAt(fromIdx)) }
             view.haptic(Haptic.DISARM)
         }
     }
