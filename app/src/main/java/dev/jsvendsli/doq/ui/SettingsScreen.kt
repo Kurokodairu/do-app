@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -100,7 +103,7 @@ fun SettingsScreen(
             .padding(bottom = 32.dp),
     ) {
         Row(
-            Modifier.height(44.dp).padding(top = 4.dp).clip(RoundedCornerShape(22.dp))
+            Modifier.height(48.dp).clip(RoundedCornerShape(22.dp))
                 .clickable(role = Role.Button, onClick = onBack).padding(end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -122,21 +125,34 @@ fun SettingsScreen(
         }
 
         if (settings.nudgeOn) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NudgeSlot.entries.forEach { s ->
-                    val sel = s == slot
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .height(84.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (sel) c.ink else c.card)
-                            .clickable(role = Role.RadioButton) { vm.updateSettings { it.copy(nudgeMinute = s.minute) } }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(s.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.onInk else c.ink)
-                        Text(clock(s.minute), fontFamily = Doto, fontSize = 24.sp, fontWeight = FontWeight.Black, color = if (sel) c.onInk else c.ink)
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                if (maxWidth < 320.dp * LocalDensity.current.fontScale) {
+                    SettingsGroup {
+                        NudgeSlot.entries.forEach { s ->
+                            SettingsRow(s.label, clock(s.minute), selected = s == slot) {
+                                vm.updateSettings { it.copy(nudgeMinute = s.minute) }
+                            }
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NudgeSlot.entries.forEach { s ->
+                            val sel = s == slot
+                            val color = if (sel) c.onInk else c.ink
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                                    .background(if (sel) c.ink else c.card)
+                                    .selectable(sel, role = Role.RadioButton) {
+                                        vm.updateSettings { it.copy(nudgeMinute = s.minute) }
+                                    }
+                                    .padding(vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(s.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
+                                Text(clock(s.minute), fontFamily = Doto, fontSize = 24.sp, fontWeight = FontWeight.Black, color = color)
+                            }
+                        }
                     }
                 }
             }
@@ -284,7 +300,7 @@ fun SettingsScreen(
             containerColor = if (c.dark) c.card else c.bg,
             title = { Text("Calendar for Do?", color = c.ink) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (list.isEmpty()) Text("No writable calendars on this phone.", color = c.muted)
                     list.forEach { cal ->
                         Column(
@@ -323,6 +339,7 @@ private fun SettingsRow(title: String, sub: String?, selected: Boolean = false, 
             Text(title, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, color = c.ink)
             if (sub != null) Text(sub, fontSize = 13.sp, color = c.muted)
         }
-        DoIcon(R.drawable.ic_chevron, c.muted, size = 18)
+        DoIcon(if (selected) R.drawable.ic_check else R.drawable.ic_chevron, c.muted, size = 18,
+            contentDescription = if (selected) "Selected" else null)
     }
 }

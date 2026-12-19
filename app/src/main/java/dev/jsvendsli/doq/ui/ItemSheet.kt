@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,6 +108,8 @@ fun ItemSheet(
     var repeat by remember { mutableStateOf(initial.repeat) }
     var inCalendar by remember { mutableStateOf(initial.inCalendar) }
     var steps by remember { mutableStateOf(initial.steps) }
+    var newStep by remember { mutableStateOf("") }
+    var pendingReminderDay by remember { mutableStateOf<Long?>(null) }
     var sizeTouched by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<Picker?>(null) }
     var added by remember { mutableIntStateOf(0) }
@@ -129,9 +131,11 @@ fun ItemSheet(
     }
     val big = (single?.let { sizeFor(it) } ?: size) == Size.BIG
 
+    fun savedSteps() = appendStep(steps, newStep)
+
     fun draft() = Draft(
         title = title.text, note = note, size = size, deadline = deadline,
-        remindDay = remindDay, remindMinute = remindMinute, repeat = repeat, inCalendar = inCalendar, steps = steps,
+        remindDay = remindDay, remindMinute = remindMinute, repeat = repeat, inCalendar = inCalendar, steps = savedSteps(),
     )
 
     /** Turns what was typed into drafts: one with your manual settings filled in, or several from a list. */
@@ -151,7 +155,7 @@ fun ItemSheet(
                 remindMinute = single.remindMinute ?: remindMinute,
                 repeat = if (single.repeat != Repeat.NONE) single.repeat else repeat,
                 inCalendar = inCalendar,
-                steps = steps + single.steps.map { Step(Store.newId(), it) },
+                steps = savedSteps() + single.steps.map { Step(Store.newId(), it) },
             ),
         )
         else -> emptyList()
@@ -175,7 +179,7 @@ fun ItemSheet(
                 // Ready for the next one: same size, everything else fresh.
                 title = TextFieldValue(""); note = ""
                 deadline = null; remindDay = null; remindMinute = null; repeat = Repeat.NONE; inCalendar = false
-                steps = emptyList()
+                steps = emptyList(); newStep = ""
             } else {
                 close()
             }
@@ -191,10 +195,10 @@ fun ItemSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-                .imePadding(),
+                .padding(bottom = 16.dp),
         ) {
             Text(
                 text = when {
@@ -244,18 +248,20 @@ fun ItemSheet(
 
             if (parsed.isNotEmpty()) UnderstoodRow(parsed, single, big, today)
 
-            Text("SIZE", style = SectionStyle, color = c.muted, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+            Text("LIST", style = SectionStyle, color = c.muted, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Small · To do", !big) { size = Size.SMALL; sizeTouched = true }
-                Chip("Big · Timeline", big) { size = Size.BIG; sizeTouched = true }
+                Chip("To do", !big) { size = Size.SMALL; sizeTouched = true }
+                Chip("Timeline", big) { size = Size.BIG; sizeTouched = true }
             }
             Text(
-                if (big) "Lives on the Timeline. With a deadline it shows up in To do during the last week."
-                else "Sits in your list until it's done. No day, no pressure.",
+                if (big) "The next step and deadlines within a week appear in To do."
+                else "Stays on your list until you finish it.",
                 fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 8.dp, start = 2.dp),
             )
 
-            if (big || steps.isNotEmpty()) StepsEditor(steps, onChange = { steps = it })
+            if (big || steps.isNotEmpty() || newStep.isNotBlank()) {
+                StepsEditor(steps, newStep, { newStep = it }) { steps = it }
+            }
 
             Column(
                 Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
@@ -268,7 +274,6 @@ fun ItemSheet(
                     checked = dl != null,
                     onCheck = { on ->
                         if (on) {
-                            deadline = today + if (big) 14 else 1
                             picker = Picker.DEADLINE
                         } else {
                             deadline = null
@@ -281,13 +286,11 @@ fun ItemSheet(
                 val rDay = remindDay
                 OptionRow(
                     icon = R.drawable.ic_bell, iconTint = c.ink, title = "Reminder",
-                    sub = if (minute == null || rDay == null) "Off · your daily nudge covers it"
+                    sub = if (minute == null || rDay == null) "Off"
                     else "${dayLabel(rDay, today)} at ${clock(minute)}",
                     checked = minute != null && rDay != null,
                     onCheck = { on ->
                         if (on) {
-                            remindDay = deadline?.let { (it - 1).coerceAtLeast(today) } ?: today
-                            remindMinute = 9 * 60
                             picker = Picker.REMIND_DAY
                         } else {
                             remindDay = null; remindMinute = null
@@ -322,35 +325,36 @@ fun ItemSheet(
                 )
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (editing != null) {
-                    TextButton(onClick = { onDelete(editing); close() }) {
-                        Text("Delete", color = c.redText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                } else if (added > 0) {
-                    Text("$added added", color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+        HorizontalDivider(color = c.line)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (editing != null) {
+                TextButton(onClick = { onDelete(editing); close() }) {
+                    Text("Delete", color = c.redText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    onClick = { submit(keepOpen = false) },
-                    shape = RoundedCornerShape(27.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.ink, contentColor = c.onInk),
-                    modifier = Modifier.height(54.dp),
-                ) {
-                    Text(
-                        when {
-                            editing != null -> "Save"
-                            added > 0 && title.text.isBlank() -> "Done"
-                            parsed.size > 1 -> "Add ${parsed.size}"
-                            else -> "Add"
-                        },
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
+            } else if (added > 0) {
+                Text("$added added", color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = { submit(keepOpen = false) },
+                enabled = title.text.isNotBlank() || (editing == null && added > 0),
+                shape = RoundedCornerShape(27.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.ink, contentColor = c.onInk),
+                modifier = Modifier.height(54.dp),
+            ) {
+                Text(
+                    when {
+                        editing != null -> "Save"
+                        added > 0 && title.text.isBlank() -> "Done"
+                        parsed.size > 1 -> "Add ${parsed.size}"
+                        else -> "Add"
+                    },
+                    fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
         }
-
         LaunchedEffect(Unit) {
             if (editing == null) {
                 delay(250)
@@ -368,7 +372,11 @@ fun ItemSheet(
             onDismissRequest = { picker = null },
             containerColor = if (c.dark) c.card else c.bg,
             confirmButton = {
-                TextButton(onClick = { remindMinute = tp.hour * 60 + tp.minute; picker = null }) {
+                TextButton(onClick = {
+                    remindDay = pendingReminderDay
+                    remindMinute = tp.hour * 60 + tp.minute
+                    picker = null
+                }) {
                     Text("OK", color = c.ink, fontWeight = FontWeight.Bold)
                 }
             },
@@ -378,11 +386,11 @@ fun ItemSheet(
     } else if (current != null) {
         key(current) {
             val initialDay = when (current) {
-                Picker.DEADLINE -> deadline ?: (today + 1)
-                else -> remindDay ?: today
+                Picker.DEADLINE -> deadline ?: (today + if (big) 14 else 1)
+                else -> remindDay ?: deadline?.minus(1) ?: today
             }
             val dp = rememberDatePickerState(
-                initialSelectedDateMillis = initialDay * DAY_MS,
+                initialSelectedDateMillis = initialDay.coerceAtLeast(today) * DAY_MS,
                 selectableDates = object : SelectableDates {
                     override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= today * DAY_MS
                 },
@@ -390,10 +398,10 @@ fun ItemSheet(
             DatePickerDialog(
                 onDismissRequest = { picker = null },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = dp.selectedDateMillis != null, onClick = {
                         val d = dp.selectedDateMillis?.let { Math.floorDiv(it, DAY_MS) }
                         if (d != null) {
-                            if (current == Picker.DEADLINE) deadline = d else remindDay = d
+                            if (current == Picker.DEADLINE) deadline = d else pendingReminderDay = d
                         }
                         // Picking a reminder day goes straight on to the time.
                         picker = if (current == Picker.REMIND_DAY) Picker.REMIND_TIME else null
@@ -413,11 +421,11 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
-            .height(40.dp)
+            .height(48.dp)
             .clip(shape)
             .background(if (selected) c.ink else Color.Transparent)
             .border(1.5.dp, if (selected) c.ink else c.line, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -443,7 +451,9 @@ private fun OptionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .clickable {
+                if (onClick != null) onClick() else if (checked != null) onCheck(!checked)
+            }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -502,15 +512,22 @@ private fun UnderstoodRow(parsed: List<Parsed>, single: Parsed?, big: Boolean, t
     }
 }
 
-/** Steps for a bigger thing: tick, remove, add. */
+internal fun appendStep(steps: List<Step>, text: String): List<Step> {
+    val title = text.trim()
+    return if (title.isEmpty()) steps else steps + Step(Store.newId(), title.replaceFirstChar { it.uppercase() })
+}
+
 @Composable
-private fun StepsEditor(steps: List<Step>, onChange: (List<Step>) -> Unit) {
+private fun StepsEditor(
+    steps: List<Step>,
+    newStep: String,
+    onTextChange: (String) -> Unit,
+    onChange: (List<Step>) -> Unit,
+) {
     val c = LocalDo.current
-    var newStep by remember { mutableStateOf("") }
     fun addStep() {
-        val t = newStep.trim()
-        if (t.isNotEmpty()) onChange(steps + Step(Store.newId(), t.replaceFirstChar { it.uppercase() }))
-        newStep = ""
+        onChange(appendStep(steps, newStep))
+        onTextChange("")
     }
     Text("STEPS", style = SectionStyle, color = c.muted, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
     Column(
@@ -519,14 +536,14 @@ private fun StepsEditor(steps: List<Step>, onChange: (List<Step>) -> Unit) {
     ) {
         steps.forEach { step ->
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                DoneCircle(step.done) { onChange(steps.map { if (it.id == step.id) it.copy(done = !it.done) else it }) }
+                DoneCircle(step.done, step.title) { onChange(steps.map { if (it.id == step.id) it.copy(done = !it.done) else it }) }
                 Text(
                     step.title, modifier = Modifier.weight(1f), fontSize = 15.sp,
                     color = if (step.done) c.muted else c.ink,
                     textDecoration = if (step.done) TextDecoration.LineThrough else null,
                 )
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(20.dp))
+                    Modifier.size(48.dp).clip(RoundedCornerShape(24.dp))
                         .clickable(role = Role.Button, onClickLabel = "Remove step") { onChange(steps.filterNot { it.id == step.id }) },
                     contentAlignment = Alignment.Center,
                 ) { Text("×", fontSize = 20.sp, color = c.muted) }
@@ -536,7 +553,7 @@ private fun StepsEditor(steps: List<Step>, onChange: (List<Step>) -> Unit) {
             DoIcon(R.drawable.ic_plus, c.muted, size = 18)
             BasicTextField(
                 value = newStep,
-                onValueChange = { newStep = it },
+                onValueChange = onTextChange,
                 textStyle = TextStyle(fontSize = 15.sp, color = c.ink),
                 cursorBrush = SolidColor(c.ink),
                 singleLine = true,

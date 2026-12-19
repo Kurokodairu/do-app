@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,7 +38,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -83,10 +92,10 @@ fun ItemCard(
             .clip(CardShape)
             .background(c.card)
             .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DoneCircle(done = item.done, onClick = onToggle)
+        DoneCircle(done = item.done, title = item.title, onClick = onToggle)
         Spacer(Modifier.width(4.dp))
         Column(
             modifier = Modifier.weight(1f).padding(vertical = 10.dp),
@@ -125,6 +134,7 @@ fun ItemCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MetaLine(item: Item, today: Long) {
     val c = LocalDo.current
@@ -132,9 +142,13 @@ private fun MetaLine(item: Item, today: Long) {
     val minute = item.remindMinute
     val remindDay = item.remindDay
     val hasAny = deadline != null || (minute != null && remindDay != null) ||
-        item.repeat != Repeat.NONE || item.inCalendar || item.steps.isNotEmpty()
+        item.focused(today) || item.repeat != Repeat.NONE || item.inCalendar || item.steps.isNotEmpty()
     if (!hasAny) return
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (item.focused(today)) Meta(R.drawable.ic_sun, "Today", c.ink)
         if (deadline != null) {
             // Calm until the last couple of days.
             val urgent = deadline - today <= 2
@@ -144,8 +158,8 @@ private fun MetaLine(item: Item, today: Long) {
             Meta(R.drawable.ic_bell, "${dayLabel(remindDay, today)}, ${clock(minute)}", c.muted)
         }
         if (item.steps.isNotEmpty()) Meta(R.drawable.ic_check, "${item.stepsDone}/${item.steps.size}", c.muted)
-        if (item.repeat != Repeat.NONE) Meta(R.drawable.ic_repeat, null, c.muted)
-        if (item.inCalendar) Meta(R.drawable.ic_calendar, null, c.muted)
+        if (item.repeat != Repeat.NONE) Meta(R.drawable.ic_repeat, "Repeats", c.muted)
+        if (item.inCalendar) Meta(R.drawable.ic_calendar, "Calendar", c.muted)
     }
 }
 
@@ -176,15 +190,15 @@ private fun TimeBar(start: Long, deadline: Long, today: Long) {
 }
 
 @Composable
-private fun Meta(@DrawableRes icon: Int, text: String?, color: Color) {
+private fun Meta(@DrawableRes icon: Int, text: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         DoIcon(icon, color, size = 13)
-        if (text != null) Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(text, lineHeight = 18.sp, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
 @Composable
-fun DoneCircle(done: Boolean, onClick: () -> Unit) {
+fun DoneCircle(done: Boolean, title: String, onClick: () -> Unit) {
     val c = LocalDo.current
     val view = LocalView.current
     val fill by animateColorAsState(if (done) c.ink else Color.Transparent, label = "fill")
@@ -201,9 +215,10 @@ fun DoneCircle(done: Boolean, onClick: () -> Unit) {
     }
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Checkbox, onClickLabel = if (done) "Mark not done" else "Mark done") {
+            .semantics { contentDescription = title }
+            .toggleable(value = done, role = Role.Checkbox) {
                 if (!done) view.haptic(Haptic.CONFIRM)
                 onClick()
             },
@@ -239,10 +254,10 @@ fun StepCard(
             .clip(CardShape)
             .background(c.card)
             .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DoneCircle(done = step.done, onClick = onToggle)
+        DoneCircle(done = step.done, title = step.title, onClick = onToggle)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
@@ -266,7 +281,7 @@ fun StepCard(
 fun PageHeader(title: String, subtitle: String, extra: @Composable () -> Unit = {}) {
     val c = LocalDo.current
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)) {
-        Text(title, style = PageTitle, color = c.ink)
+        Text(title, modifier = Modifier.semantics { heading() }, style = PageTitle, color = c.ink)
         Spacer(Modifier.height(4.dp))
         Text(subtitle, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.muted)
         extra()
@@ -278,10 +293,16 @@ fun ProgressLine(done: Int, total: Int) {
     val c = LocalDo.current
     val fraction by animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, label = "progress")
     Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line),
-        ) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(c.ink))
+        Canvas(Modifier.weight(1f).height(8.dp)) {
+            val dots = (size.width / 9.dp.toPx()).toInt().coerceAtLeast(1)
+            val pitch = size.width / dots
+            repeat(dots) { i ->
+                drawCircle(
+                    color = if (i + 0.5f <= fraction * dots) c.ink else c.switchOff,
+                    radius = 2.5.dp.toPx(),
+                    center = Offset((i + 0.5f) * pitch, center.y),
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Text("$done of $total done", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
@@ -294,74 +315,66 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         text = text.uppercase(),
         style = SectionStyle,
         color = LocalDo.current.muted,
-        modifier = modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
+        modifier = modifier.semantics { heading() }.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
     )
 }
 
 @Composable
-fun EmptyState(title: String, body: String) {
+fun EmptyState(title: String, body: String, @DrawableRes icon: Int = R.drawable.ic_check) {
     val c = LocalDo.current
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+        Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.ink)
-        Text(body, fontSize = 14.sp, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.size(72.dp).background(c.card, CircleShape), contentAlignment = Alignment.Center) {
+            DoIcon(icon, c.ink, size = 30)
+        }
+        Text(title, Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            color = c.ink, textAlign = TextAlign.Center)
+        Text(body, fontSize = 14.sp, lineHeight = 21.sp, color = c.muted, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-fun TabBar(selected: Tab, counts: Map<Tab, Int>, onSelect: (Tab) -> Unit) {
+fun TabBar(selected: Tab, counts: Map<Tab, Int>, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
     val c = LocalDo.current
     Row(
-        Modifier
-            .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, bottom = 14.dp, top = 6.dp)
-            .fillMaxWidth()
-            .height(56.dp)
-            .shadow(if (c.dark) 0.dp else 10.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.15f))
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (c.dark) c.card else c.bg)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab.entries.forEach { tab ->
-            val isSel = tab == selected
-            val bg by animateColorAsState(if (isSel) c.ink else Color.Transparent, label = "tab")
-            val fg by animateColorAsState(if (isSel) c.onInk else c.muted, label = "tabText")
-            Row(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(23.dp))
-                    .background(bg)
-                    .clickable(role = Role.Tab) { onSelect(tab) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(tab.label, color = fg, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                val n = counts[tab] ?: 0
-                if (n > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("$n", color = fg.copy(alpha = 0.7f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Row(
+            Modifier.weight(1f).background(c.card, CircleShape).border(1.dp, c.line, CircleShape).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Tab.entries.forEach { tab ->
+                val active = tab == selected
+                val bg by animateColorAsState(if (active) c.ink else Color.Transparent, label = "tab")
+                val fg by animateColorAsState(if (active) c.onInk else c.muted, label = "tabText")
+                val count = counts[tab] ?: 0
+                Box(
+                    Modifier.weight(if (tab == Tab.TIMELINE) 1.2f else 1f)
+                        .heightIn(min = 48.dp).clip(CircleShape).background(bg)
+                        .selectable(active, role = Role.Tab) { onSelect(tab) }
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (count > 0) "${tab.label}  $count" else tab.label,
+                        color = fg, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                        lineHeight = 18.sp, textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun AddFab(onClick: () -> Unit) {
-    val c = LocalDo.current
-    FloatingActionButton(
-        onClick = onClick,
-        shape = CircleShape,
-        containerColor = c.ink,
-        contentColor = c.onInk,
-        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-    ) {
-        DoIcon(R.drawable.ic_plus, c.onInk, size = 26, contentDescription = "Add")
+        FloatingActionButton(
+            onClick = onAdd, shape = CircleShape, containerColor = c.red, contentColor = Color.White,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
+        ) {
+            DoIcon(R.drawable.ic_plus, Color.White, size = 28, contentDescription = "Add to ${selected.label}")
+        }
     }
 }
 
@@ -376,7 +389,8 @@ fun DoSwitch(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
             .size(width = 48.dp, height = 28.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(track)
-            .clickable(role = Role.Switch, onClickLabel = label) { onChange(!checked) }
+            .semantics { contentDescription = label }
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
             .padding(3.dp),
     ) {
         Box(

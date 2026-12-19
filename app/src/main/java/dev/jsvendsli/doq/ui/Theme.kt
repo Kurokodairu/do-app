@@ -34,15 +34,15 @@ data class DoColors(
 )
 
 val LightColors = DoColors(
-    bg = Color(0xFFFFFFFF), card = Color(0xFFF2F2F2), ink = Color(0xFF111111), onInk = Color(0xFFFFFFFF),
-    muted = Color(0xFF5E5E5E), ring = Color(0xFF8A8A8A), line = Color(0xFFE3E3E3),
+    bg = Color(0xFFF5F5F3), card = Color(0xFFFFFFFF), ink = Color(0xFF111111), onInk = Color(0xFFFFFFFF),
+    muted = Color(0xFF5E5E5E), ring = Color(0xFF8A8A8A), line = Color(0xFFE1E1DD),
     red = Color(0xFFD71921), redText = Color(0xFFC8161E), switchOff = Color(0xFFC4C4C4), dark = false,
 )
 
 val DarkColors = DoColors(
-    bg = Color(0xFF000000), card = Color(0xFF161616), ink = Color(0xFFF2F2F2), onInk = Color(0xFF111111),
-    muted = Color(0xFFA0A0A0), ring = Color(0xFF6E6E6E), line = Color(0xFF262626),
-    red = Color(0xFFD71921), redText = Color(0xFFFF4D4D), switchOff = Color(0xFF3A3A3A), dark = true,
+    bg = Color(0xFF090909), card = Color(0xFF1B1B1C), ink = Color(0xFFF2F2F2), onInk = Color(0xFF111111),
+    muted = Color(0xFFA0A0A0), ring = Color(0xFF858585), line = Color(0xFF323234),
+    red = Color(0xFFD71921), redText = Color(0xFFFF6868), switchOff = Color(0xFF3A3A3A), dark = true,
 )
 
 val LocalDo = staticCompositionLocalOf { LightColors }

@@ -14,7 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -181,16 +182,25 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
         if (settings.glyphOn && totalCount > 0) Glyphs.showProgress(doneCount * 100 / totalCount) else Glyphs.off()
     }
 
-    BackHandler(enabled = screen != Screen.MAIN) { screen = Screen.MAIN }
+    val pages = rememberSaveableStateHolder()
+    var logOrigin by rememberSaveable { mutableStateOf(Screen.MAIN) }
+    fun openLog() {
+        logOrigin = screen
+        screen = Screen.LOG
+    }
+    fun goBack() {
+        screen = if (screen == Screen.LOG) logOrigin else Screen.MAIN
+    }
+    BackHandler(enabled = screen != Screen.MAIN) { goBack() }
 
     if (screen == Screen.SETTINGS) {
         SettingsScreen(
             vm = vm, settings = settings, preview = state.comingUp.map { it.title } + state.steps.map { it.second.title } + state.small.map { it.title },
             soonCount = state.comingUp.count { it.dueSoon(state.today) },
-            requestCalendar = requestCalendar, onOpenLog = { screen = Screen.LOG }, onBack = { screen = Screen.MAIN },
+            requestCalendar = requestCalendar, onOpenLog = ::openLog, onBack = { screen = Screen.MAIN },
         )
     } else if (screen == Screen.LOG) {
-        DoneLogScreen(state = state, onToggle = { vm.toggleDone(it.id) }, onOpen = handlers.open, onBack = { screen = Screen.MAIN })
+        DoneLogScreen(state = state, onToggle = { vm.toggleDone(it.id) }, onOpen = handlers.open, onBack = ::goBack)
     } else {
         Scaffold(
             containerColor = c.bg,
@@ -199,28 +209,44 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
                     Snackbar(data, containerColor = c.ink, contentColor = c.onInk, actionColor = c.onInk, shape = RoundedCornerShape(16.dp))
                 }
             },
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Do?", fontFamily = Doto, fontSize = 28.sp, fontWeight = FontWeight.Black,
+                        color = c.ink, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = ::openLog),
+                        contentAlignment = Alignment.Center,
+                    ) { DoIcon(R.drawable.ic_history, c.ink, size = 22, contentDescription = "Done log") }
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { screen = Screen.SETTINGS },
+                        contentAlignment = Alignment.Center,
+                    ) { DoIcon(R.drawable.ic_settings, c.ink, size = 22, contentDescription = "Settings") }
+                }
+            },
             bottomBar = {
                 TabBar(
                     selected = tab,
                     counts = mapOf(Tab.LIST to state.listCount, Tab.TIMELINE to state.timelineCount),
                     onSelect = { tab = it },
+                    onAdd = { sheet = SheetRequest(null, sizeFor(tab)) },
                 )
             },
-            floatingActionButton = { AddFab { sheet = SheetRequest(null, sizeFor(tab)) } },
         ) { padding ->
             AnimatedContent(
+                modifier = Modifier.padding(padding),
                 targetState = tab,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "tab",
             ) { t ->
-                val pad = PaddingValues(
-                    start = 16.dp, end = 16.dp,
-                    top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 88.dp,
-                )
-                when (t) {
-                    Tab.LIST -> ListPage(state, pad, handlers, onSettings = { screen = Screen.SETTINGS }, onLog = { screen = Screen.LOG })
-                    Tab.TIMELINE -> TimelinePage(state, pad, handlers)
+                val pad = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                pages.SaveableStateProvider(t) {
+                    when (t) {
+                        Tab.LIST -> ListPage(state, pad, handlers, onLog = ::openLog)
+                        Tab.TIMELINE -> TimelinePage(state, pad, handlers)
+                    }
                 }
             }
         }
@@ -255,7 +281,7 @@ class Handlers(
 // ---------------------------------------------------------------- To do
 
 @Composable
-private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onSettings: () -> Unit, onLog: () -> Unit) {
+private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onLog: () -> Unit) {
     val c = LocalDo.current
     val view = LocalView.current
     val listState = rememberLazyListState()
@@ -289,18 +315,9 @@ private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onSettings
     var showHidden by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "brand") {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Do?", fontFamily = Doto, fontSize = 26.sp, fontWeight = FontWeight.Black, color = c.ink, modifier = Modifier.weight(1f))
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Settings", onClick = onSettings),
-                    contentAlignment = Alignment.Center,
-                ) { DoIcon(R.drawable.ic_settings, c.ink, size = 22, contentDescription = "Settings") }
-            }
-        }
         item(key = "header") {
             PageHeader("To do", fullDate(state.today)) {
-                if (state.done.isNotEmpty()) ProgressLine(state.done.size, total)
+                if (total > 0) ProgressLine(state.done.size, total)
             }
         }
         if (state.loaded && state.listCount == 0) {
@@ -308,7 +325,7 @@ private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onSettings
                 when {
                     state.done.isNotEmpty() -> EmptyState("All clear", "That's everything for now.")
                     state.notToday.isNotEmpty() -> EmptyState("All set aside", "The rest is back tomorrow.")
-                    else -> EmptyState("Nothing on your list", "Small stuff goes here. Bigger things go on the Timeline.")
+                    else -> EmptyState("What’s on your list?", "Tap + to add a task. Try “Call Alex at 18” to set a reminder.", R.drawable.ic_sun)
                 }
             }
         }
@@ -439,17 +456,18 @@ private fun TimelinePage(state: UiState, pad: PaddingValues, h: Handlers) {
             PageHeader(
                 "Timeline",
                 when (state.timelineCount) {
-                    0 -> "Bigger things, with or without a deadline"
-                    1 -> "1 bigger thing · swipe left to work on it today"
-                    else -> "${state.timelineCount} bigger things · swipe left to work on one today"
+                    0 -> "Projects and deadlines"
+                    1 -> "1 project · Swipe left to work on it today"
+                    else -> "${state.timelineCount} projects · Swipe left to work on one today"
                 },
             )
         }
         if (state.loaded && state.timelineCount == 0) {
             item(key = "empty") {
                 EmptyState(
-                    "Nothing big on the go",
-                    "A project, an application, a trip to plan. Give it a deadline if it has one, and it shows up in To do during the last week.",
+                    "Plan your first project",
+                    "Tap + to add a project. Its next step appears in To do, along with any deadlines in the next week.",
+                    R.drawable.ic_calendar,
                 )
             }
         }
@@ -471,13 +489,13 @@ private fun DoneLogScreen(state: UiState, onToggle: (Item) -> Unit, onOpen: (Ite
     val c = LocalDo.current
     val byDay = state.log.groupBy { it.doneDay ?: state.today }
     LazyColumn(
-        Modifier.fillMaxSize().background(c.bg).statusBarsPadding(),
+        Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "back") {
             Row(
-                Modifier.height(44.dp).padding(top = 4.dp).clip(RoundedCornerShape(22.dp))
+                Modifier.height(48.dp).clip(RoundedCornerShape(22.dp))
                     .clickable(role = Role.Button, onClick = onBack).padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -494,6 +512,9 @@ private fun DoneLogScreen(state: UiState, onToggle: (Item) -> Unit, onOpen: (Ite
                     else -> "${state.log.size} things in the last month"
                 },
             )
+        }
+        if (state.loaded && byDay.isEmpty()) {
+            item { EmptyState("No completed tasks yet", "Tap the circle beside a task or swipe right to finish it.") }
         }
         byDay.forEach { (day, items) ->
             item(key = "day-$day") { SectionLabel("${dayLabel(day, state.today)} · ${items.size}", Modifier.animateItem()) }
