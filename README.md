@@ -4,17 +4,21 @@ A small, clean to-do app for Android: Slothy-style swiping plus Google Tasks-sty
 
 ## What it does
 
-- **To do:** small stuff with no date. It stays on the list until you tick it off, with no overdue labels. Swipe right when it's done, or swipe left for **Not today** and it's back tomorrow. Long-press and drag to put things in your own order.
-- **Timeline:** bigger things, with or without a deadline. Ones with a deadline are sorted by date and have a bar showing how much of the time has gone by. Swipe left to work on one today.
-- **Steps:** break a bigger thing into steps. The next open step shows up in To do under "Next steps", so big things move forward a bit at a time.
-- **Coming up:** anything with a deadline in the next 7 days moves to the top of To do. Deadlines only turn red in the last 2 days.
+Swipe left across the header or open space to go from **Today** to **Timeline**. Swipe right to return. Both views use the same items, so editing or finishing one updates both.
+
+Swipe up on the bottom bar or from the end of either list to add an item. Choose **Project** and open **Checklist & details** to enter steps with the plus button or keyboard.
+
+- **Today** shows everyday tasks, upcoming deadlines and the next open step of each project. Long-press and drag everyday tasks to reorder them.
+- **Timeline** shows every active item with a deadline, sorted by date, followed by projects without deadlines. A bar shows how much time has passed since you added each dated item.
+- **Card swipes** work in both views. Swipe right to finish. Swipe left to set an item aside for today or bring a Timeline item into Today.
+- **Coming up** shows whole projects when you bring them into Today or their deadline is within a week. Deadlines turn red in the last two days.
 - **Natural typing:** type it the way you'd say it, in English or Norwegian:
-  - `lab report fri` → To do, due Friday
+  - `lab report fri` → Today and Timeline, due Friday
   - `Hydro application by 15 dec` → Timeline (more than a week away)
   - `call mom at 18` → reminder today at 18:00
   - `kjøp melk i morgen kl 14` → due tomorrow, reminder at 14:00
   - `pay rent every month by 1/12` → repeats monthly
-  - `! learn sourdough` → Timeline, no date (`#small` forces To do)
+  - `! learn sourdough` → Timeline, no date (`#small` forces a task)
   - Paste a list and every line becomes an item. Lines starting with `-` under a line become its steps.
 - **Quick add:** a Quick Settings tile, long-press shortcuts on the app icon, and **Share → Do?** from any app (a shared link becomes an item with the link as its note).
 - **Daily nudge:** one notification a day at a time you pick, with **Later** and **Not today** buttons.
@@ -22,7 +26,7 @@ A small, clean to-do app for Android: Slothy-style swiping plus Google Tasks-sty
 - **Done log:** everything you finished in the last month, grouped by day.
 - **Backup:** export and import as a JSON file (Settings → History and backup).
 - **Glyph lights (Nothing phones):** while Do? is open, the light strip on the back shows how far through today's list you are, and blinks when you tick something off.
-- **Widgets:** To do, Timeline and a dot-matrix Count.
+- **Widgets:** Today, Timeline and a dot-matrix Count.
 
 Everything is stored on the phone in one JSON file. There's no account and no sync.
 
@@ -39,8 +43,8 @@ Everything is stored on the phone in one JSON file. There's no account and no sy
 app/src/main/java/dev/jsvendsli/doq/
   data/     Item model, natural-typing parser, JSON store, settings
   notify/   daily nudge, reminders, notification buttons, calendar sync, boot/midnight receivers
-  ui/       Compose screens: To do, Timeline, done log, add/edit sheet, settings, swipe, theme
-  widget/   Glance widgets: To do, Timeline, Count
+  ui/       Compose screens: Today, Timeline, done log, add/edit sheet, settings, swipe, theme
+  widget/   Glance widgets: Today, Timeline, Count
   glyph/    Nothing Glyph lights
 app/src/test/      unit tests for the parser and the list logic
 app/libs/          Nothing Glyph Developer Kit, downloaded on first build (not committed)

@@ -91,6 +91,9 @@ data class Item(
 
     /** Would this be in the To do list today if it weren't snoozed? */
     fun belongsInList(today: Long) = size == Size.SMALL || dueSoon(today) || focused(today)
+
+    /** The whole task is on Today, as opposed to just its next step. */
+    fun onToday(today: Long) = active(today) && !snoozed(today) && belongsInList(today)
 }
 
 /** What the add/edit sheet produces. */
@@ -151,7 +154,7 @@ fun List<Item>.doneToday(today: Long) =
     filter { it.done && it.doneDay == today }.sortedBy { it.createdAt }
 
 fun List<Item>.timelineDated(today: Long) =
-    filter { it.active(today) && it.size == Size.BIG && it.deadline != null }.sortedWith(byDeadline)
+    filter { it.active(today) && it.deadline != null }.sortedWith(byDeadline)
 
 fun List<Item>.timelineUndated(today: Long) =
     filter { it.active(today) && it.size == Size.BIG && it.deadline == null }.sortedBy { it.createdAt }

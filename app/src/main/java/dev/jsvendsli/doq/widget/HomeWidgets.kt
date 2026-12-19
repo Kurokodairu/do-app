@@ -77,7 +77,7 @@ private fun ListContent(context: Context, list: List<Entry>, today: Long) {
     val openApp = actionStartActivity(Widgets.intent(context, MainActivity.ACTION_OPEN_LIST))
     WidgetFrame {
         Header(
-            title = "To do",
+            title = "Today",
             subtitle = "${shortDate(today)} · ${if (list.isEmpty()) "all clear" else "${list.size} left"}",
             onTitle = openApp,
             onAdd = actionStartActivity(Widgets.intent(context, MainActivity.ACTION_ADD_SMALL)),
@@ -183,12 +183,12 @@ private fun TimelineContent(context: Context, big: List<Item>, today: Long) {
     WidgetFrame {
         Header(
             title = "Timeline",
-            subtitle = if (big.isEmpty()) "Nothing big" else "${big.size} bigger things",
+            subtitle = "Deadlines and projects",
             onTitle = openApp,
             onAdd = actionStartActivity(Widgets.intent(context, MainActivity.ACTION_ADD_BIG)),
         )
         if (big.isEmpty()) {
-            EmptyText("Bigger things live here", openApp)
+            EmptyText("No deadlines or projects", openApp)
         } else {
             LazyColumn(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 items(big, itemId = { it.id.hashCode().toLong() }) { item ->

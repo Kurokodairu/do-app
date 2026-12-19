@@ -7,6 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +49,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -114,6 +122,7 @@ fun ItemSheet(
     var picker by remember { mutableStateOf<Picker?>(null) }
     var added by remember { mutableIntStateOf(0) }
 
+    var expanded by remember { mutableStateOf(editing != null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -192,167 +201,197 @@ fun ItemSheet(
         containerColor = if (c.dark) c.card else c.bg,
         dragHandle = { BottomSheetDefaults.DragHandle(color = c.ring.copy(alpha = 0.5f)) },
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            Text(
-                text = when {
-                    editing != null -> "EDIT"
-                    big -> "NEW · TIMELINE"
-                    else -> "NEW · TO DO"
-                },
-                style = SectionStyle, color = c.muted,
-            )
-
-            BasicTextField(
-                value = title,
-                onValueChange = { title = it },
-                textStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.ink),
-                cursorBrush = SolidColor(c.ink),
-                maxLines = 8,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit(keepOpen = editing == null) }),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus),
-                decorationBox = { inner ->
-                    Box {
-                        if (title.text.isEmpty()) {
-                            Text(
-                                if (big) "Something bigger…" else "Try “lab report fri”",
-                                fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.muted.copy(alpha = 0.55f),
-                            )
-                        }
-                        inner()
-                    }
-                },
-            )
-            BasicTextField(
-                value = note,
-                onValueChange = { note = it },
-                textStyle = TextStyle(fontSize = 15.sp, color = c.muted),
-                cursorBrush = SolidColor(c.ink),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (note.isEmpty()) Text("Add a note", fontSize = 15.sp, color = c.muted.copy(alpha = 0.7f))
-                        inner()
-                    }
-                },
-            )
-
-            if (parsed.isNotEmpty()) UnderstoodRow(parsed, single, big, today)
-
-            Text("LIST", style = SectionStyle, color = c.muted, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("To do", !big) { size = Size.SMALL; sizeTouched = true }
-                Chip("Timeline", big) { size = Size.BIG; sizeTouched = true }
-            }
-            Text(
-                if (big) "The next step and deadlines within a week appear in To do."
-                else "Stays on your list until you finish it.",
-                fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 8.dp, start = 2.dp),
-            )
-
-            if (big || steps.isNotEmpty() || newStep.isNotBlank()) {
-                StepsEditor(steps, newStep, { newStep = it }) { steps = it }
-            }
-
-            Column(
-                Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(if (c.dark) c.bg else c.card),
-            ) {
-                val dl = deadline
-                OptionRow(
-                    icon = R.drawable.ic_flag, iconTint = c.ink, title = "Deadline",
-                    sub = if (dl == null) "None" else deadlineText(dl, today),
-                    checked = dl != null,
-                    onCheck = { on ->
-                        if (on) {
-                            picker = Picker.DEADLINE
-                        } else {
-                            deadline = null
-                        }
-                    },
-                    onClick = if (dl != null) ({ picker = Picker.DEADLINE }) else null,
-                )
-                Divider()
-                val minute = remindMinute
-                val rDay = remindDay
-                OptionRow(
-                    icon = R.drawable.ic_bell, iconTint = c.ink, title = "Reminder",
-                    sub = if (minute == null || rDay == null) "Off"
-                    else "${dayLabel(rDay, today)} at ${clock(minute)}",
-                    checked = minute != null && rDay != null,
-                    onCheck = { on ->
-                        if (on) {
-                            picker = Picker.REMIND_DAY
-                        } else {
-                            remindDay = null; remindMinute = null
-                        }
-                    },
-                    onClick = if (minute != null) ({ picker = Picker.REMIND_DAY }) else null,
-                )
-                Divider()
-                OptionRow(
-                    icon = R.drawable.ic_repeat, iconTint = c.ink, title = "Repeat",
-                    sub = if (repeat == Repeat.NONE) "Never · tap to change" else "${repeat.label} · comes back after you tick it",
-                    checked = null,
-                    onClick = { repeat = repeat.next() },
-                )
-                Divider()
-                OptionRow(
-                    icon = R.drawable.ic_calendar, iconTint = c.ink, title = "Show in calendar",
-                    sub = when {
-                        !inCalendar -> "Off"
-                        deadline != null -> "On the deadline day"
-                        remindDay != null -> "On the reminder day"
-                        else -> "Needs a deadline or a reminder"
-                    },
-                    checked = inCalendar,
-                    onCheck = { on ->
-                        if (on) {
-                            requestCalendar { granted -> inCalendar = granted }
-                        } else {
-                            inCalendar = false
-                        }
-                    },
-                )
-            }
-
+        val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun dismissKeyboard() {
+            focusManager.clearFocus()
+            keyboard?.hide()
         }
-        HorizontalDivider(color = c.line)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (editing != null) {
-                TextButton(onClick = { onDelete(editing); close() }) {
-                    Text("Delete", color = c.redText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            } else if (added > 0) {
-                Text("$added added", color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-            Spacer(Modifier.weight(1f))
-            Button(
-                onClick = { submit(keepOpen = false) },
-                enabled = title.text.isNotBlank() || (editing == null && added > 0),
-                shape = RoundedCornerShape(27.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.ink, contentColor = c.onInk),
-                modifier = Modifier.height(54.dp),
+        Column(Modifier.fillMaxWidth().imePadding()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                Text(
-                    when {
-                        editing != null -> "Save"
-                        added > 0 && title.text.isBlank() -> "Done"
-                        parsed.size > 1 -> "Add ${parsed.size}"
-                        else -> "Add"
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Chip("Task", !big) { size = Size.SMALL; sizeTouched = true }
+                    Chip("Project", big) { size = Size.BIG; sizeTouched = true }
+                    if (!expanded && parsed.size <= 1) {
+                        IconButton(onClick = { dismissKeyboard(); picker = Picker.DEADLINE }) {
+                            DoIcon(R.drawable.ic_flag, if (deadline != null) c.redText else c.ink, 21, "Deadline")
+                        }
+                        IconButton(onClick = { dismissKeyboard(); picker = Picker.REMIND_DAY }) {
+                            DoIcon(R.drawable.ic_bell, if (remindMinute != null) c.redText else c.ink, 21, "Reminder")
+                        }
+                    }
+                }
+
+                BasicTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    textStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.ink),
+                    cursorBrush = SolidColor(c.ink),
+                    maxLines = 8,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit(keepOpen = editing == null) }),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).focusRequester(focus),
+                    decorationBox = { inner ->
+                        Box {
+                            if (title.text.isEmpty()) {
+                                Text(
+                                    if (big) "Project name" else "What needs doing?",
+                                    fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.muted.copy(alpha = 0.55f),
+                                )
+                            }
+                            inner()
+                        }
                     },
-                    fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
+                BasicTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    textStyle = TextStyle(fontSize = 15.sp, color = c.muted),
+                    cursorBrush = SolidColor(c.ink),
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 32.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (note.isEmpty()) Text("Add a note", fontSize = 15.sp, color = c.muted.copy(alpha = 0.7f))
+                            inner()
+                        }
+                    },
+                )
+
+                if (parsed.isNotEmpty()) UnderstoodRow(parsed, single, big, today)
+
+                if (!expanded) {
+                    deadline?.let { Text(deadlineText(it, today), fontSize = 14.sp, color = c.ink) }
+                    val minute = remindMinute
+                    val day = remindDay
+                    if (minute != null && day != null) {
+                        Text("Reminder · ${dayLabel(day, today)} at ${clock(minute)}", fontSize = 14.sp, color = c.ink)
+                    }
+                }
+                if (expanded) {
+                    if (big || steps.isNotEmpty() || newStep.isNotBlank()) {
+                        StepsEditor(steps, newStep, { newStep = it }) { steps = it }
+                    }
+
+                    Column(
+                        Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(if (c.dark) c.bg else c.card),
+                    ) {
+                        val dl = deadline
+                        OptionRow(
+                            icon = R.drawable.ic_flag, iconTint = c.ink, title = "Deadline",
+                            sub = if (dl == null) "None" else deadlineText(dl, today),
+                            checked = dl != null,
+                            onCheck = { on ->
+                                if (on) {
+                                    picker = Picker.DEADLINE
+                                } else {
+                                    deadline = null
+                                }
+                            },
+                            onClick = if (dl != null) ({ picker = Picker.DEADLINE }) else null,
+                        )
+                        Divider()
+                        val minute = remindMinute
+                        val rDay = remindDay
+                        OptionRow(
+                            icon = R.drawable.ic_bell, iconTint = c.ink, title = "Reminder",
+                            sub = if (minute == null || rDay == null) "Off"
+                            else "${dayLabel(rDay, today)} at ${clock(minute)}",
+                            checked = minute != null && rDay != null,
+                            onCheck = { on ->
+                                if (on) {
+                                    picker = Picker.REMIND_DAY
+                                } else {
+                                    remindDay = null; remindMinute = null
+                                }
+                            },
+                            onClick = if (minute != null) ({ picker = Picker.REMIND_DAY }) else null,
+                        )
+                        Divider()
+                        OptionRow(
+                            icon = R.drawable.ic_repeat, iconTint = c.ink, title = "Repeat",
+                            sub = if (repeat == Repeat.NONE) "Never · tap to change" else "${repeat.label} · comes back after you tick it",
+                            checked = null,
+                            onClick = { repeat = repeat.next() },
+                        )
+                        Divider()
+                        OptionRow(
+                            icon = R.drawable.ic_calendar, iconTint = c.ink, title = "Show in calendar",
+                            sub = when {
+                                !inCalendar -> "Off"
+                                deadline != null -> "On the deadline day"
+                                remindDay != null -> "On the reminder day"
+                                else -> "Needs a deadline or a reminder"
+                            },
+                            checked = inCalendar,
+                            onCheck = { on ->
+                                if (on) {
+                                    requestCalendar { granted -> inCalendar = granted }
+                                } else {
+                                    inCalendar = false
+                                }
+                            },
+                        )
+                    }
+                }
+
+            }
+            HorizontalDivider(color = c.line)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (editing != null) {
+                    TextButton(onClick = { onDelete(editing); close() }) {
+                        Text("Delete", color = c.redText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                } else {
+                    TextButton(onClick = {
+                        dismissKeyboard()
+                        expanded = !expanded
+                    }) {
+                        Text(
+                            when {
+                                expanded -> "Less"
+                                big -> "Checklist & details"
+                                else -> "Details"
+                            },
+                            color = c.ink, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (added > 0 && !big) {
+                    Text("$added added", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                }
+                Button(
+                    onClick = { submit(keepOpen = false) },
+                    enabled = title.text.isNotBlank() || (editing == null && added > 0),
+                    shape = RoundedCornerShape(27.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.ink, contentColor = c.onInk),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        when {
+                            editing != null -> "Save"
+                            added > 0 && title.text.isBlank() -> "Done"
+                            parsed.size > 1 -> "Add ${parsed.size}"
+                            else -> "Add"
+                        },
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                }
             }
         }
         LaunchedEffect(Unit) {
@@ -484,9 +523,9 @@ private fun UnderstoodRow(parsed: List<Parsed>, single: Parsed?, big: Boolean, t
         if (parsed.size > 1) {
             add("${parsed.size} items")
             val bigCount = parsed.count { it.size == Size.BIG }
-            if (bigCount > 0) add("$bigCount on Timeline")
+            if (bigCount > 0) add("$bigCount projects")
         } else if (single != null) {
-            add(if (big) "Timeline" else "To do")
+            add(if (big) "Project" else "Task")
             single.deadline?.let { add(deadlineText(it, today)) }
             if (single.remindMinute != null && single.remindDay != null) {
                 add("Reminder ${dayLabel(single.remindDay, today).lowercase()} ${clock(single.remindMinute)}")
@@ -525,32 +564,28 @@ private fun StepsEditor(
     onChange: (List<Step>) -> Unit,
 ) {
     val c = LocalDo.current
+    val checklist = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     fun addStep() {
+        if (newStep.isBlank()) return
         onChange(appendStep(steps, newStep))
+        scope.launch { checklist.scrollToItem(steps.size) }
         onTextChange("")
     }
-    Text("STEPS", style = SectionStyle, color = c.muted, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+    Row(
+        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("CHECKLIST", style = SectionStyle, color = c.muted, modifier = Modifier.weight(1f))
+        if (steps.isNotEmpty()) {
+            Text("${steps.count { it.done }} of ${steps.size} done", color = c.muted, fontSize = 13.sp)
+        }
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (c.dark) c.bg else c.card)
             .padding(vertical = 4.dp),
     ) {
-        steps.forEach { step ->
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                DoneCircle(step.done, step.title) { onChange(steps.map { if (it.id == step.id) it.copy(done = !it.done) else it }) }
-                Text(
-                    step.title, modifier = Modifier.weight(1f), fontSize = 15.sp,
-                    color = if (step.done) c.muted else c.ink,
-                    textDecoration = if (step.done) TextDecoration.LineThrough else null,
-                )
-                Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(24.dp))
-                        .clickable(role = Role.Button, onClickLabel = "Remove step") { onChange(steps.filterNot { it.id == step.id }) },
-                    contentAlignment = Alignment.Center,
-                ) { Text("×", fontSize = 20.sp, color = c.muted) }
-            }
-        }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            DoIcon(R.drawable.ic_plus, c.muted, size = 18)
             BasicTextField(
                 value = newStep,
                 onValueChange = onTextChange,
@@ -559,7 +594,7 @@ private fun StepsEditor(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { addStep() }, onDone = { addStep() }),
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 14.dp),
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp),
                 decorationBox = { inner ->
                     Box {
                         if (newStep.isEmpty()) Text("Add a step", fontSize = 15.sp, color = c.muted.copy(alpha = 0.7f))
@@ -567,6 +602,32 @@ private fun StepsEditor(
                     }
                 },
             )
+            IconButton(onClick = ::addStep, enabled = newStep.isNotBlank()) {
+                DoIcon(R.drawable.ic_plus, if (newStep.isBlank()) c.ring else c.ink, 22, "Add step")
+            }
+        }
+        if (steps.isNotEmpty()) {
+            HorizontalDivider(color = c.line)
+            LazyColumn(
+                state = checklist,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+            ) {
+                items(steps, key = { it.id }) { step ->
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DoneCircle(step.done, step.title) { onChange(steps.map { if (it.id == step.id) it.copy(done = !it.done) else it }) }
+                        Text(
+                            step.title, modifier = Modifier.weight(1f), fontSize = 15.sp,
+                            color = if (step.done) c.muted else c.ink,
+                            textDecoration = if (step.done) TextDecoration.LineThrough else null,
+                        )
+                        Box(
+                            Modifier.size(48.dp).clip(RoundedCornerShape(24.dp))
+                                .clickable(role = Role.Button, onClickLabel = "Remove step") { onChange(steps.filterNot { it.id == step.id }) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("×", fontSize = 20.sp, color = c.muted) }
+                    }
+                }
+            }
         }
     }
 }

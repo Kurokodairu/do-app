@@ -6,16 +6,19 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -102,9 +105,14 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
-    var tab by rememberSaveable { mutableStateOf(Tab.LIST) }
+    val pager = rememberPagerState { Tab.entries.size }
+    val tab = Tab.entries[pager.currentPage]
     var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
     var sheet by remember { mutableStateOf<SheetRequest?>(null) }
+
+    fun openAdd() {
+        sheet = SheetRequest(null, sizeFor(tab))
+    }
 
     // ---- Permissions
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -135,9 +143,9 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
     // ---- Requests from widgets and notifications
     LaunchedEffect(request) {
         when (request) {
-            is LaunchRequest.Open -> { tab = request.tab; screen = Screen.MAIN }
+            is LaunchRequest.Open -> { pager.requestScrollToPage(request.tab.ordinal); screen = Screen.MAIN }
             is LaunchRequest.Add -> {
-                tab = request.tab; screen = Screen.MAIN
+                pager.requestScrollToPage(request.tab.ordinal); screen = Screen.MAIN
                 sheet = SheetRequest(null, sizeFor(request.tab))
             }
             is LaunchRequest.AddText -> {
@@ -171,7 +179,6 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
         notToday = { withUndo("Not today · back tomorrow", it) { vm.notToday(it.id) } },
         bringBack = { vm.bringBack(it.id) },
         focus = { withUndo("On today's list", it) { vm.setFocus(it.id, true) } },
-        unfocus = { vm.setFocus(it.id, false) },
         open = { sheet = SheetRequest(it, it.size) },
     )
 
@@ -182,7 +189,6 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
         if (settings.glyphOn && totalCount > 0) Glyphs.showProgress(doneCount * 100 / totalCount) else Glyphs.off()
     }
 
-    val pages = rememberSaveableStateHolder()
     var logOrigin by rememberSaveable { mutableStateOf(Screen.MAIN) }
     fun openLog() {
         logOrigin = screen
@@ -209,43 +215,42 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
                     Snackbar(data, containerColor = c.ink, contentColor = c.onInk, actionColor = c.onInk, shape = RoundedCornerShape(16.dp))
                 }
             },
-            topBar = {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Do?", fontFamily = Doto, fontSize = 28.sp, fontWeight = FontWeight.Black,
-                        color = c.ink, modifier = Modifier.weight(1f))
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = ::openLog),
-                        contentAlignment = Alignment.Center,
-                    ) { DoIcon(R.drawable.ic_history, c.ink, size = 22, contentDescription = "Done log") }
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { screen = Screen.SETTINGS },
-                        contentAlignment = Alignment.Center,
-                    ) { DoIcon(R.drawable.ic_settings, c.ink, size = 22, contentDescription = "Settings") }
-                }
-            },
             bottomBar = {
                 TabBar(
                     selected = tab,
                     counts = mapOf(Tab.LIST to state.listCount, Tab.TIMELINE to state.timelineCount),
-                    onSelect = { tab = it },
-                    onAdd = { sheet = SheetRequest(null, sizeFor(tab)) },
+                    onSelect = { target -> scope.launch { pager.animateScrollToPage(target.ordinal) } },
+                    onAdd = ::openAdd,
                 )
             },
         ) { padding ->
-            AnimatedContent(
-                modifier = Modifier.padding(padding),
-                targetState = tab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "tab",
-            ) { t ->
-                val pad = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                pages.SaveableStateProvider(t) {
-                    when (t) {
-                        Tab.LIST -> ListPage(state, pad, handlers, onLog = ::openLog)
-                        Tab.TIMELINE -> TimelinePage(state, pad, handlers)
+            // The pager handles horizontal drags on the header and gaps. SwipeRow
+            // consumes drags starting on actionable cards before they reach it.
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.padding(padding).fillMaxSize(),
+            ) { index ->
+                val page = Tab.entries[index]
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Do?", fontFamily = Doto, fontSize = 28.sp, fontWeight = FontWeight.Black,
+                            color = c.ink, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = ::openLog),
+                            contentAlignment = Alignment.Center,
+                        ) { DoIcon(R.drawable.ic_history, c.ink, size = 22, contentDescription = "Done log") }
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { screen = Screen.SETTINGS },
+                            contentAlignment = Alignment.Center,
+                        ) { DoIcon(R.drawable.ic_settings, c.ink, size = 22, contentDescription = "Settings") }
+                    }
+                    val pad = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                    when (page) {
+                        Tab.LIST -> ListPage(state, pad, handlers, onLog = ::openLog, onAdd = ::openAdd)
+                        Tab.TIMELINE -> TimelinePage(state, pad, handlers, onAdd = ::openAdd)
                     }
                 }
             }
@@ -267,6 +272,30 @@ fun MainScreen(vm: AppViewModel, request: LaunchRequest?, onRequestHandled: () -
     }
 }
 
+// Observe without consuming. A scroll that reaches the bottom must not also open Add.
+@Composable
+internal fun Modifier.swipeUpToAdd(onAdd: () -> Unit, allowed: () -> Boolean = { true }): Modifier {
+    val add by rememberUpdatedState(onAdd)
+    val canStart by rememberUpdatedState(allowed)
+    return pointerInput(Unit) {
+        val threshold = 64.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!canStart()) return@awaitEachGesture
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                if (change.id != down.id || change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
+                val delta = change.position - down.position
+                if (abs(delta.x) > maxOf(viewConfiguration.touchSlop, abs(delta.y))) break
+                if (!change.pressed) {
+                    if (-delta.y > threshold && -delta.y > 2 * abs(delta.x)) add()
+                    break
+                }
+            }
+        }
+    }
+}
+
 class Handlers(
     val toggle: (Item) -> Unit,
     val toggleStep: (Item, Step) -> Unit,
@@ -274,14 +303,21 @@ class Handlers(
     val notToday: (Item) -> Unit,
     val bringBack: (Item) -> Unit,
     val focus: (Item) -> Unit,
-    val unfocus: (Item) -> Unit,
     val open: (Item) -> Unit,
 )
 
-// ---------------------------------------------------------------- To do
+@Composable
+private fun WorkHeader(tab: Tab, state: UiState) {
+    val total = state.listCount + state.done.size
+    PageHeader(tab.label, fullDate(state.today)) {
+        if (total > 0) ProgressLine(state.done.size, total)
+    }
+}
+
+// ---------------------------------------------------------------- Today
 
 @Composable
-private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onLog: () -> Unit) {
+private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onLog: () -> Unit, onAdd: () -> Unit) {
     val c = LocalDo.current
     val view = LocalView.current
     val listState = rememberLazyListState()
@@ -308,23 +344,24 @@ private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onLog: () 
             view.haptic(Haptic.DISARM)
         }
     }
-    val total = state.listCount + state.done.size
     val done = SwipeAction("Done", R.drawable.ic_check, c.ink, c.onInk) {}
     val notToday = SwipeAction("Not today", R.drawable.ic_arrow_right, c.muted, c.bg) {}
     val back = SwipeAction("Back", R.drawable.ic_rollover, c.ink, c.onInk) {}
     var showHidden by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().swipeUpToAdd(onAdd) { !listState.canScrollForward },
+        state = listState, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         item(key = "header") {
-            PageHeader("To do", fullDate(state.today)) {
-                if (total > 0) ProgressLine(state.done.size, total)
-            }
+            WorkHeader(Tab.LIST, state)
         }
         if (state.loaded && state.listCount == 0) {
             item(key = "empty") {
                 when {
                     state.done.isNotEmpty() -> EmptyState("All clear", "That's everything for now.")
                     state.notToday.isNotEmpty() -> EmptyState("All set aside", "The rest is back tomorrow.")
+                    state.timelineCount > 0 -> EmptyState("Nothing scheduled for today", "Swipe left here to see Timeline. Swipe left on a project to work on it today.", R.drawable.ic_calendar)
                     else -> EmptyState("What’s on your list?", "Tap + to add a task. Try “Call Alex at 18” to set a reminder.", R.drawable.ic_sun)
                 }
             }
@@ -354,7 +391,7 @@ private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onLog: () 
             }
         }
         if (small.isNotEmpty() && (state.comingUp.isNotEmpty() || state.steps.isNotEmpty())) {
-            item(key = "small-label") { SectionLabel("Small stuff", Modifier.animateItem()) }
+            item(key = "small-label") { SectionLabel("Tasks", Modifier.animateItem()) }
         }
         items(small, key = { it.id }) { item ->
             ReorderableItem(reorderState, key = item.id) { isDragging ->
@@ -433,40 +470,37 @@ private fun ListPage(state: UiState, pad: PaddingValues, h: Handlers, onLog: () 
 // ---------------------------------------------------------------- Timeline
 
 @Composable
-private fun TimelinePage(state: UiState, pad: PaddingValues, h: Handlers) {
+private fun TimelinePage(state: UiState, pad: PaddingValues, h: Handlers, onAdd: () -> Unit) {
     val c = LocalDo.current
     val done = SwipeAction("Done", R.drawable.ic_check, c.ink, c.onInk) {}
     val toToday = SwipeAction("Work on today", R.drawable.ic_sun, c.red, Color.White) {}
-    val offToday = SwipeAction("Off today's list", R.drawable.ic_arrow_right, c.muted, c.bg) {}
+    val notToday = SwipeAction("Not today", R.drawable.ic_arrow_right, c.muted, c.bg) {}
 
     @Composable
     fun TimelineRow(item: Item, modifier: Modifier) {
-        val focused = item.focused(state.today)
+        val onToday = item.onToday(state.today)
         SwipeRow(
             start = done.copy(onSwipe = { h.toggle(item) }),
-            end = if (focused) offToday.copy(onSwipe = { h.unfocus(item) }) else toToday.copy(onSwipe = { h.focus(item) }),
+            end = if (onToday) notToday.copy(onSwipe = { h.notToday(item) }) else toToday.copy(onSwipe = { h.focus(item) }),
             modifier = modifier,
         ) {
             ItemCard(item, state.today, onToggle = { h.toggle(item) }, onClick = { h.open(item) }, showBar = true)
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val listState = rememberLazyListState()
+    LazyColumn(
+        Modifier.fillMaxSize().swipeUpToAdd(onAdd) { !listState.canScrollForward },
+        state = listState, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         item(key = "header") {
-            PageHeader(
-                "Timeline",
-                when (state.timelineCount) {
-                    0 -> "Projects and deadlines"
-                    1 -> "1 project · Swipe left to work on it today"
-                    else -> "${state.timelineCount} projects · Swipe left to work on one today"
-                },
-            )
+            WorkHeader(Tab.TIMELINE, state)
         }
         if (state.loaded && state.timelineCount == 0) {
             item(key = "empty") {
                 EmptyState(
-                    "Plan your first project",
-                    "Tap + to add a project. Its next step appears in To do, along with any deadlines in the next week.",
+                    "No upcoming deadlines",
+                    "Add a deadline to any task or create a project to see it here.",
                     R.drawable.ic_calendar,
                 )
             }
@@ -476,7 +510,7 @@ private fun TimelinePage(state: UiState, pad: PaddingValues, h: Handlers) {
             items(state.dated, key = { it.id }) { item -> TimelineRow(item, Modifier.animateItem()) }
         }
         if (state.undated.isNotEmpty()) {
-            item(key = "undated-label") { SectionLabel("No date", Modifier.animateItem()) }
+            item(key = "undated-label") { SectionLabel("Projects without deadlines", Modifier.animateItem()) }
             items(state.undated, key = { it.id }) { item -> TimelineRow(item, Modifier.animateItem()) }
         }
     }

@@ -73,4 +73,22 @@ class ListLogicTest {
         assertTrue(list.listEntries(t).isEmpty())
         assertEquals(1, list.listEntries(t + 7).size)
     }
+
+    @Test fun timelineIncludesAllActiveDeadlinesAndUndatedProjects() {
+        val list = listOf(
+            item("no date"), item("project", Size.BIG), item("later", Size.BIG, deadline = t + 30),
+            item("task", deadline = t), item("done", deadline = t, done = true),
+            item("waiting", deadline = t + 3, waitUntil = t + 1),
+        )
+        assertEquals(listOf("task", "later"), list.timelineDated(t).map { it.id })
+        assertEquals(listOf("project"), list.timelineUndated(t).map { it.id })
+        assertEquals(1, list.listEntries(t).count { it.item.id == "task" })
+    }
+
+    @Test fun settingAsideADatedTaskKeepsItOnTimeline() {
+        val task = item("later", deadline = t, snoozed = t + 1)
+        assertEquals(listOf(task), listOf(task).timelineDated(t))
+        assertTrue(!task.onToday(t))
+        assertTrue(task.onToday(t + 1))
+    }
 }

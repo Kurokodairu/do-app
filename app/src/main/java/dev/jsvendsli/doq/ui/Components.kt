@@ -119,7 +119,7 @@ fun ItemCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!item.done) MetaLine(item, today)
+            if (!item.done) MetaLine(item, today, showBar)
             val next = item.nextStep()
             if (!item.done && next != null) {
                 Text(
@@ -136,19 +136,20 @@ fun ItemCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MetaLine(item: Item, today: Long) {
+private fun MetaLine(item: Item, today: Long, timeline: Boolean) {
     val c = LocalDo.current
     val deadline = item.deadline
     val minute = item.remindMinute
     val remindDay = item.remindDay
+    val onToday = timeline && item.onToday(today)
     val hasAny = deadline != null || (minute != null && remindDay != null) ||
-        item.focused(today) || item.repeat != Repeat.NONE || item.inCalendar || item.steps.isNotEmpty()
+        onToday || item.repeat != Repeat.NONE || item.inCalendar || item.steps.isNotEmpty()
     if (!hasAny) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (item.focused(today)) Meta(R.drawable.ic_sun, "Today", c.ink)
+        if (onToday) Meta(R.drawable.ic_sun, "Today", c.ink)
         if (deadline != null) {
             // Calm until the last couple of days.
             val urgent = deadline - today <= 2
@@ -305,7 +306,7 @@ fun ProgressLine(done: Int, total: Int) {
             }
         }
         Spacer(Modifier.width(10.dp))
-        Text("$done of $total done", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
+        Text("$done of $total today", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
     }
 }
 
@@ -340,7 +341,7 @@ fun EmptyState(title: String, body: String, @DrawableRes icon: Int = R.drawable.
 fun TabBar(selected: Tab, counts: Map<Tab, Int>, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
     val c = LocalDo.current
     Row(
-        Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()
+        Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().swipeUpToAdd(onAdd)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -373,7 +374,7 @@ fun TabBar(selected: Tab, counts: Map<Tab, Int>, onSelect: (Tab) -> Unit, onAdd:
             onClick = onAdd, shape = CircleShape, containerColor = c.red, contentColor = Color.White,
             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
         ) {
-            DoIcon(R.drawable.ic_plus, Color.White, size = 28, contentDescription = "Add to ${selected.label}")
+            DoIcon(R.drawable.ic_plus, Color.White, size = 28, contentDescription = "Add task or project")
         }
     }
 }
@@ -403,4 +404,4 @@ fun DoSwitch(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
     }
 }
 
-enum class Tab(val label: String) { LIST("To do"), TIMELINE("Timeline") }
+enum class Tab(val label: String) { LIST("Today"), TIMELINE("Timeline") }
